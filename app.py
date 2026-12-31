@@ -249,11 +249,22 @@ if prompt:
         }).execute()
 
         with st.chat_message("assistant"):
-            with st.spinner("EIRA is thinking..."):
-                response = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=prompt
-                )
+            conversation = []
+
+for message in chat["messages"][-20:]:
+    conversation.append({
+        "role": "user" if message["role"] == "user" else "model",
+        "parts": [{"text": message["content"]}]
+    })
+
+response = client.models.generate_content(
+    model="gemini-3.5-flash-lite",
+    contents=conversation
+)
+                
+                    
+                
+                
 
                 answer = response.text or "No response received."
                 st.markdown(answer)
