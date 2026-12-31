@@ -1,50 +1,126 @@
+
 import streamlit as st
 from google import genai
 from supabase import create_client
 import uuid
 
 st.set_page_config(
-    page_title="My Personal AI",
-    page_icon="🤖",
+    page_title="EIRA AI",
+    page_icon="✨",
     layout="wide"
 )
 
 st.markdown("""
 <style>
-.stApp {
-    background: #101114;
-    color: white;
-}
-[data-testid="stSidebar"] {
-    background: #17181d;
-}
+.stApp {background:#101114;color:white;}
+[data-testid="stSidebar"] {background:#17181d;}
 .stChatMessage {
-    background: #202127;
-    border-radius: 14px;
-    padding: 12px;
+    background:#202127;
+    border-radius:14px;
+    padding:12px;
 }
-h1, h2, h3, p, label {
-    color: white;
-}
+h1,h2,h3,p,label {color:white;}
 </style>
 """, unsafe_allow_html=True)
 
-# Connect APIs
-client = genai.Client(
-    api_key=st.secrets["GEMINI_API_KEY"]
-)
-
+# Connections
 supabase = create_client(
     st.secrets["SUPABASE_URL"],
     st.secrets["SUPABASE_KEY"]
 )
 
-# Load saved chats
+client = genai.Client(
+    api_key=st.secrets["GEMINI_API_KEY"]
+)
+
+# Restore login session
+if "access_token" in st.session_state:
+    try:
+        supabase.auth.set_session(
+            st.session_state["access_token"],
+            st.session_state["refresh_token"]
+        )
+    except Exception:
+        st.session_state.pop("access_token", None)
+        st.session_state.pop("refresh_token", None)
+        st.session_state.pop("user", None)
+
+# Login / Signup
+if "user" not in st.session_state:
+
+    st.title("✨ EIRA AI")
+    st.caption("Your Intelligent Companion")
+
+    login_tab, signup_tab = st.tabs(["Login", "Sign Up"])
+
+    with login_tab:
+        with st.form("login_form"):
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            login = st.form_submit_button("Login")
+
+        if login:
+            try:
+                result = supabase.auth.sign_in_with_password({
+                    "email": email,
+                    "password": password
+                })
+
+                st.session_state["user"] = result.user.id
+                st.session_state["access_token"] = result.session.access_token
+                st.session_state["refresh_token"] = result.session.refresh_token
+                st.rerun()
+
+            except Exception:
+                st.error("Login failed. Check your email and password.")
+
+    with signup_tab:
+        with st.form("signup_form"):
+            new_email = st.text_input("Email", key="signup_email")
+            new_password = st.text_input(
+                "Create password",
+                type="password",
+                key="signup_password"
+            )
+            signup = st.form_submit_button("Create Account")
+
+        if signup:
+            if len(new_password) < 6:
+                st.warning("Password must be at least 6 characters.")
+            else:
+                try:
+                    result = supabase.auth.sign_up({
+                        "email": new_email,
+                        "password": new_password
+                    })
+
+                    if result.session:
+                        st.session_state["user"] = result.user.id
+                        st.session_state["access_token"] = result.session.access_token
+                        st.session_state["refresh_token"] = result.session.refresh_token
+                        st.success("Account created!")
+                        st.rerun()
+                    else:
+                        st.success(
+                            "Account created! Check your email "
+                            "and confirm your account, then log in."
+                        )
+
+                except Exception as e:
+                    st.error(f"Signup failed: {e}")
+
+    st.stop()
+
+# Current user
+user_id = st.session_state["user"]
+
+# Load only this user's chats
 if "chats" not in st.session_state:
     try:
         result = (
             supabase.table("chats")
             .select("*")
+            .eq("user_id", user_id)
             .order("created_at")
             .execute()
         )
@@ -80,19 +156,15 @@ if "chats" not in st.session_state:
             "messages": []
         }]
 
-    st.session_state.active_chat = (
-        st.session_state.chats[0]["id"]
-    )
+    st.session_state.active_chat = st.session_state.chats[0]["id"]
 
 def new_chat():
     chat_id = str(uuid.uuid4())
-
     st.session_state.chats.insert(0, {
         "id": chat_id,
         "title": "New Chat",
         "messages": []
     })
-
     st.session_state.active_chat = chat_id
 
 def get_active_chat():
@@ -103,8 +175,9 @@ def get_active_chat():
 
 # Sidebar
 with st.sidebar:
-    st.title("🤖 My Personal AI")
-    st.caption("Your personal AI assistant")
+    st.title("✨ EIRA AI")
+    st.caption("Your Intelligent Companion")
+    st.caption(st.session_state.get("user", ""))
 
     if st.button("＋ New Chat", use_container_width=True):
         new_chat()
@@ -123,23 +196,36 @@ with st.sidebar:
             st.rerun()
 
     st.divider()
-    st.caption("Powered by Gemini AI")
+
+    if st.button("Log out", use_container_width=True):
+        try:
+            supabase.auth.sign_out()
+        except Exception:
+            pass
+
+        for key in [
+            "user", "access_token", "refresh_token",
+            "chats", "active_chat"
+        ]:
+            st.session_state.pop(key, None)
+
+        st.rerun()
 
 # Main chat
 chat = get_active_chat()
 
-st.title("🤖 My Personal AI")
-st.caption("Ask anything. Let's explore together.")
+st.title("✨ EIRA AI")
+st.caption("Your Intelligent Companion")
 
 if not chat["messages"]:
-    st.markdown("### Welcome! 👋")
+    st.markdown("### Welcome to EIRA! 👋")
     st.write("How can I help you today?")
 
 for msg in chat["messages"]:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-prompt = st.chat_input("Message My Personal AI...")
+prompt = st.chat_input("Message EIRA...")
 
 if prompt:
     if chat["title"] == "New Chat":
@@ -156,20 +242,20 @@ if prompt:
     try:
         supabase.table("chats").insert({
             "chat_id": chat["id"],
+            "user_id": user_id,
             "title": chat["title"],
             "role": "user",
             "content": prompt
         }).execute()
 
         with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
+            with st.spinner("EIRA is thinking..."):
                 response = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
                     contents=prompt
                 )
 
                 answer = response.text or "No response received."
-
                 st.markdown(answer)
 
         chat["messages"].append({
@@ -179,6 +265,7 @@ if prompt:
 
         supabase.table("chats").insert({
             "chat_id": chat["id"],
+            "user_id": user_id,
             "title": chat["title"],
             "role": "assistant",
             "content": answer
