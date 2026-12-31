@@ -212,6 +212,10 @@ with st.sidebar:
             st.session_state.pop(key, None)
 
         st.rerun()
+        import os
+
+if os.path.exists("eira_logo.png"):
+    st.sidebar.image("eira_logo.png", width=180)
 
 # Main Chat
 chat = get_active_chat()
