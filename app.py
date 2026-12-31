@@ -1,5 +1,6 @@
 
 import streamlit as st
+import os
 from google import genai
 from supabase import create_client
 import uuid
@@ -68,7 +69,6 @@ if "user" not in st.session_state:
                 st.session_state["user"] = result.user.id
                 st.session_state["access_token"] = result.session.access_token
                 st.session_state["refresh_token"] = result.session.refresh_token
-
                 st.rerun()
 
             except Exception:
@@ -178,6 +178,9 @@ def get_active_chat():
 
 # Sidebar
 with st.sidebar:
+    if os.path.exists("eira_logo.png"):
+        st.image("eira_logo.png", width=180)
+
     st.title("✨ EIRA AI")
     st.caption("Your Intelligent Companion")
 
@@ -212,10 +215,6 @@ with st.sidebar:
             st.session_state.pop(key, None)
 
         st.rerun()
-        import os
-
-if os.path.exists("eira_logo.png"):
-    st.sidebar.image("eira_logo.png", width=180)
 
 # Main Chat
 chat = get_active_chat()
@@ -247,7 +246,6 @@ if prompt:
         st.markdown(prompt)
 
     try:
-        # Save User Message
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -256,7 +254,6 @@ if prompt:
             "content": prompt
         }).execute()
 
-        # Generate AI Response
         with st.chat_message("assistant"):
             with st.spinner("EIRA is thinking..."):
 
@@ -280,16 +277,13 @@ if prompt:
                 )
 
                 answer = response.text or "No response received."
-
                 st.markdown(answer)
 
-        # Add AI Response to Chat
         chat["messages"].append({
             "role": "assistant",
             "content": answer
         })
 
-        # Save AI Response
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -300,4 +294,3 @@ if prompt:
 
     except Exception as e:
         st.error(f"Error: {e}")
-
