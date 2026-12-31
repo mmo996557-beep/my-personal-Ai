@@ -125,7 +125,7 @@ if prompt:
 
                 response = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
-                    contents=history
+                    contents=prompt
                 )
 
                 answer = response.text or "No response received."
