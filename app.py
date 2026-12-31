@@ -23,7 +23,7 @@ h1,h2,h3,p,label {color:white;}
 </style>
 """, unsafe_allow_html=True)
 
-# Connections
+# API Connections
 supabase = create_client(
     st.secrets["SUPABASE_URL"],
     st.secrets["SUPABASE_KEY"]
@@ -33,7 +33,7 @@ client = genai.Client(
     api_key=st.secrets["GEMINI_API_KEY"]
 )
 
-# Restore login session
+# Restore Login Session
 if "access_token" in st.session_state:
     try:
         supabase.auth.set_session(
@@ -41,9 +41,8 @@ if "access_token" in st.session_state:
             st.session_state["refresh_token"]
         )
     except Exception:
-        st.session_state.pop("access_token", None)
-        st.session_state.pop("refresh_token", None)
-        st.session_state.pop("user", None)
+        for key in ["access_token", "refresh_token", "user"]:
+            st.session_state.pop(key, None)
 
 # Login / Signup
 if "user" not in st.session_state:
@@ -69,6 +68,7 @@ if "user" not in st.session_state:
                 st.session_state["user"] = result.user.id
                 st.session_state["access_token"] = result.session.access_token
                 st.session_state["refresh_token"] = result.session.refresh_token
+
                 st.rerun()
 
             except Exception:
@@ -98,12 +98,11 @@ if "user" not in st.session_state:
                         st.session_state["user"] = result.user.id
                         st.session_state["access_token"] = result.session.access_token
                         st.session_state["refresh_token"] = result.session.refresh_token
-                        st.success("Account created!")
                         st.rerun()
                     else:
                         st.success(
-                            "Account created! Check your email "
-                            "and confirm your account, then log in."
+                            "Account created! Check your email, "
+                            "confirm your account, then log in."
                         )
 
                 except Exception as e:
@@ -111,10 +110,10 @@ if "user" not in st.session_state:
 
     st.stop()
 
-# Current user
+# Current User
 user_id = st.session_state["user"]
 
-# Load only this user's chats
+# Load User Chat History
 if "chats" not in st.session_state:
     try:
         result = (
@@ -158,15 +157,19 @@ if "chats" not in st.session_state:
 
     st.session_state.active_chat = st.session_state.chats[0]["id"]
 
+# New Chat
 def new_chat():
     chat_id = str(uuid.uuid4())
+
     st.session_state.chats.insert(0, {
         "id": chat_id,
         "title": "New Chat",
         "messages": []
     })
+
     st.session_state.active_chat = chat_id
 
+# Active Chat
 def get_active_chat():
     return next(
         chat for chat in st.session_state.chats
@@ -177,7 +180,6 @@ def get_active_chat():
 with st.sidebar:
     st.title("✨ EIRA AI")
     st.caption("Your Intelligent Companion")
-    st.caption(st.session_state.get("user", ""))
 
     if st.button("＋ New Chat", use_container_width=True):
         new_chat()
@@ -211,7 +213,7 @@ with st.sidebar:
 
         st.rerun()
 
-# Main chat
+# Main Chat
 chat = get_active_chat()
 
 st.title("✨ EIRA AI")
@@ -228,6 +230,7 @@ for msg in chat["messages"]:
 prompt = st.chat_input("Message EIRA...")
 
 if prompt:
+
     if chat["title"] == "New Chat":
         chat["title"] = prompt[:28]
 
@@ -240,6 +243,7 @@ if prompt:
         st.markdown(prompt)
 
     try:
+        # Save User Message
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -248,32 +252,40 @@ if prompt:
             "content": prompt
         }).execute()
 
+        # Generate AI Response
         with st.chat_message("assistant"):
-            conversation = []
+            with st.spinner("EIRA is thinking..."):
 
-for message in chat["messages"][-20:]:
-    conversation.append({
-        "role": "user" if message["role"] == "user" else "model",
-        "parts": [{"text": message["content"]}]
-    })
+                conversation = []
 
-response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
-    contents=conversation
-)
-                
-                    
-                
-                
+                for message in chat["messages"][-20:]:
+                    conversation.append({
+                        "role": (
+                            "user"
+                            if message["role"] == "user"
+                            else "model"
+                        ),
+                        "parts": [
+                            {"text": message["content"]}
+                        ]
+                    })
+
+                response = client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=conversation
+                )
 
                 answer = response.text or "No response received."
+
                 st.markdown(answer)
 
+        # Add AI Response to Chat
         chat["messages"].append({
             "role": "assistant",
             "content": answer
         })
 
+        # Save AI Response
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -284,3 +296,4 @@ response = client.models.generate_content(
 
     except Exception as e:
         st.error(f"Error: {e}")
+
