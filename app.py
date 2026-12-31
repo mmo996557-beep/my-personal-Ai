@@ -11,16 +11,24 @@ st.set_page_config(
     layout="wide"
 )
 
+# Styling
 st.markdown("""
 <style>
-.stApp {background:#101114;color:white;}
-[data-testid="stSidebar"] {background:#17181d;}
-.stChatMessage {
-    background:#202127;
-    border-radius:14px;
-    padding:12px;
+.stApp {
+    background: #101114;
+    color: white;
 }
-h1,h2,h3,p,label {color:white;}
+[data-testid="stSidebar"] {
+    background: #17181d;
+}
+.stChatMessage {
+    background: #202127;
+    border-radius: 14px;
+    padding: 12px;
+}
+h1, h2, h3, p, label {
+    color: white;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -56,7 +64,10 @@ if "user" not in st.session_state:
     with login_tab:
         with st.form("login_form"):
             email = st.text_input("Email")
-            password = st.text_input("Password", type="password")
+            password = st.text_input(
+                "Password",
+                type="password"
+            )
             login = st.form_submit_button("Login")
 
         if login:
@@ -69,6 +80,7 @@ if "user" not in st.session_state:
                 st.session_state["user"] = result.user.id
                 st.session_state["access_token"] = result.session.access_token
                 st.session_state["refresh_token"] = result.session.refresh_token
+
                 st.rerun()
 
             except Exception:
@@ -76,7 +88,10 @@ if "user" not in st.session_state:
 
     with signup_tab:
         with st.form("signup_form"):
-            new_email = st.text_input("Email", key="signup_email")
+            new_email = st.text_input(
+                "Email",
+                key="signup_email"
+            )
             new_password = st.text_input(
                 "Create password",
                 type="password",
@@ -178,8 +193,13 @@ def get_active_chat():
 
 # Sidebar
 with st.sidebar:
-    if os.path.exists("eira_logo.png"):
-        st.image("eira_logo.png", width=180)
+
+    logo_file = "803EBB8F-F639-4B7A-AF3A-53399214AB34.png"
+
+    if os.path.exists(logo_file):
+        st.image(logo_file, width=180)
+    else:
+        st.warning("EIRA logo file not found.")
 
     st.title("✨ EIRA AI")
     st.caption("Your Intelligent Companion")
@@ -209,8 +229,11 @@ with st.sidebar:
             pass
 
         for key in [
-            "user", "access_token", "refresh_token",
-            "chats", "active_chat"
+            "user",
+            "access_token",
+            "refresh_token",
+            "chats",
+            "active_chat"
         ]:
             st.session_state.pop(key, None)
 
@@ -246,6 +269,7 @@ if prompt:
         st.markdown(prompt)
 
     try:
+        # Save User Message
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -254,6 +278,7 @@ if prompt:
             "content": prompt
         }).execute()
 
+        # Generate AI Response
         with st.chat_message("assistant"):
             with st.spinner("EIRA is thinking..."):
 
@@ -279,11 +304,13 @@ if prompt:
                 answer = response.text or "No response received."
                 st.markdown(answer)
 
+        # Add AI Response
         chat["messages"].append({
             "role": "assistant",
             "content": answer
         })
 
+        # Save AI Response
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
