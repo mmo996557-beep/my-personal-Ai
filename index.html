@@ -41,8 +41,9 @@ textarea{flex:1;resize:none;min-width:0}
   <p id="note"></p>
 </form>
 <div id="app" hidden>
-  <header><button id="menu">☰</button><b>✨ EIRA AI</b><button id="new">＋</button></header>
-  <aside id="side"><button id="close">✕ Close</button><div id="list"></div><button id="out">Log out</button></aside>
+  <header><button id="menu">☰</button><select id="mode" style="background:#202127;color:inherit;border:0;border-radius:10px;padding:8px">
+    <option value="">✨ EIRA</option><option value="teacher">📚 Teacher</option><option value="friend">😄 Friend</option><option value="caption">✍️ Caption</option><option value="quiz">📝 Quiz</option></select><button id="new">＋</button></header>
+  <aside id="side"><button id="close">✕ Close</button><div id="list"></div><button id="mem">🧠 Memory</button><button id="out">Log out</button></aside>
   <div id="msgs"></div>
   <div id="files"></div>
   <form id="send">
@@ -72,7 +73,17 @@ function bubble(role, text){
     c.textContent = "📋 Copy";
     c.style.cssText = "font-size:12px;padding:6px 10px";
     c.onclick = () => navigator.clipboard.writeText(text).then(() => c.textContent = "✓ Copied");
-    d.append(c);
+    const v = document.createElement("button");
+    v.textContent = "🔊";
+    v.style.cssText = "font-size:12px;padding:6px 10px;margin-left:6px";
+    v.onclick = () => {
+      if(!window.speechSynthesis) return alert("Voice not supported on this phone");
+      if(speechSynthesis.speaking) return speechSynthesis.cancel();
+      const say = new SpeechSynthesisUtterance(d.firstChildText);
+      speechSynthesis.speak(say);
+    };
+    d.firstChildText = d.textContent;
+    d.append(c, v);
   }
   $("msgs").append(d);
   $("msgs").scrollTop = $("msgs").scrollHeight;
@@ -157,6 +168,13 @@ $("auth").onsubmit = async e => {
 $("menu").onclick = () => $("side").classList.add("open");
 $("close").onclick = () => $("side").classList.remove("open");
 $("new").onclick = newChat;
+$("mem").onclick = async () => {
+  const {data} = await db.auth.getUser();
+  const note = prompt("What should EIRA remember about you?", data.user?.user_metadata?.memory || "");
+  if(note === null) return;
+  const {error} = await db.auth.updateUser({data: {memory: note.slice(0, 2000)}});
+  alert(error ? error.message : "Saved 🧠");
+};
 $("out").onclick = () => db.auth.signOut();
 $("clip").onclick = () => $("pdf").click();
 $("pdf").onchange = async () => {
@@ -188,7 +206,7 @@ $("send").onsubmit = async e => {
   render();
   const wait = bubble("assistant", "_EIRA is thinking..._");
   await saving;
-  const {data, error} = await db.functions.invoke("eira-chat", {body: {messages: chat.messages.slice(-20), pdfs: files, stream: true}});
+  const {data, error} = await db.functions.invoke("eira-chat", {body: {messages: chat.messages.slice(-20), pdfs: files, stream: true, mode: $("mode").value}});
   if(error){
     let msg = error.message;
     try { msg = (await error.context.json()).error || msg; } catch {}
