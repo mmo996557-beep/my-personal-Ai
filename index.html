@@ -76,18 +76,35 @@ function bubble(role, text){
     const v = document.createElement("button");
     v.textContent = "🔊";
     v.style.cssText = "font-size:12px;padding:6px 10px;margin-left:6px";
-    v.onclick = () => {
-      if(!window.speechSynthesis) return alert("Voice not supported on this phone");
-      if(speechSynthesis.speaking) return speechSynthesis.cancel();
-      const say = new SpeechSynthesisUtterance(d.firstChildText);
-      speechSynthesis.speak(say);
-    };
+    v.onclick = () => speak(d.firstChildText, v);
     d.firstChildText = d.textContent;
     d.append(c, v);
   }
   $("msgs").append(d);
   $("msgs").scrollTop = $("msgs").scrollHeight;
   return d;
+}
+let ac, src;
+async function speak(text, btn){
+  if(src){ src.stop(); return; }
+  ac ||= new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  btn.textContent = "⏳";
+  try {
+    const {data, error} = await db.functions.invoke("eira-chat", {body: {tts: text}});
+    if(error){
+      let msg = error.message;
+      try { msg = (await error.context.json()).error || msg; } catch {}
+      throw new Error(msg);
+    }
+    const bytes = Uint8Array.from(atob(data.audio), c => c.charCodeAt(0));
+    src = ac.createBufferSource();
+    src.buffer = await ac.decodeAudioData(bytes.buffer);
+    src.connect(ac.destination);
+    src.onended = () => { src = null; btn.textContent = "🔊"; };
+    src.start();
+    btn.textContent = "⏹";
+  } catch(e) { src = null; btn.textContent = "🔊"; alert("Voice: " + e.message); }
 }
 function render(){
   $("msgs").innerHTML = "";
