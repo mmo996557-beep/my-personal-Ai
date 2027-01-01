@@ -344,6 +344,7 @@ with st.sidebar:
 
             st.session_state["eira_pdf_hash"] = pdf_hash
 
+        
         # OPEN PDF
         if st.button(
             "📖 Open PDF",
@@ -355,44 +356,54 @@ with st.sidebar:
                 reader = PdfReader(BytesIO(pdf_data))
 
                 if reader.is_encrypted:
+                    # First try opening without a password
+                    decrypt_result = reader.decrypt("")
 
-                    st.session_state["eira_pdf_needs_password"] = True
+                    if not decrypt_result:
+                        st.session_state["eira_pdf_needs_password"] = True
+                        st.warning(
+                            "This PDF requires a password. "
+                            "Please enter the password to unlock it."
+                        )
 
-                    st.warning(
-                        "This PDF is password protected. "
-                        "Enter its password to unlock it."
-                    )
+                    else:
+                        pdf_text = "\n".join(
+                            page.extract_text() or ""
+                            for page in reader.pages
+                        )
+
+                        if pdf_text.strip():
+                            st.session_state["eira_pdf_text"] = pdf_text
+                            st.session_state["eira_pdf_pages"] = len(reader.pages)
+                            st.session_state.pop("eira_pdf_answer", None)
+                            st.session_state.pop("eira_pdf_needs_password", None)
+                            st.success("PDF opened successfully!")
+                        else:
+                            st.warning(
+                                "No readable text found. "
+                                "This PDF may be scanned."
+                            )
 
                 else:
-
                     pdf_text = "\n".join(
                         page.extract_text() or ""
                         for page in reader.pages
                     )
 
                     if pdf_text.strip():
-
                         st.session_state["eira_pdf_text"] = pdf_text
-
-                        st.session_state["eira_pdf_pages"] = (
-                            len(reader.pages)
-                        )
-
-                        st.session_state.pop(
-                            "eira_pdf_answer", None
-                        )
-
+                        st.session_state["eira_pdf_pages"] = len(reader.pages)
+                        st.session_state.pop("eira_pdf_answer", None)
                         st.success("PDF opened successfully!")
-
                     else:
-
                         st.warning(
                             "No readable text found. "
-                            "This PDF may be scanned. OCR support is needed."
+                            "This PDF may be scanned."
                         )
 
             except Exception as e:
                 st.error(f"PDF reading error: {e}")
+
 
         # PASSWORD INPUT ONLY FOR ENCRYPTED PDF
         if st.session_state.get("eira_pdf_needs_password"):
