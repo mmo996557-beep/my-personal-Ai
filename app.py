@@ -1,4 +1,3 @@
-
 import streamlit as st
 import os
 import uuid
@@ -48,10 +47,14 @@ client = genai.Client(
 # SESSION RESTORE
 if "access_token" in st.session_state:
     try:
-        supabase.auth.set_session(
+        res = supabase.auth.set_session(
             st.session_state["access_token"],
             st.session_state["refresh_token"]
         )
+
+        # keep the newest tokens
+        st.session_state["access_token"] = res.session.access_token
+        st.session_state["refresh_token"] = res.session.refresh_token
 
         current_user = supabase.auth.get_user()
 
@@ -161,7 +164,8 @@ if "chats" not in st.session_state:
                 "content": row["content"]
             })
 
-        st.session_state.chats = list(saved_chats.values())
+        # newest chat first
+        st.session_state.chats = list(saved_chats.values())[::-1]
 
     except Exception as e:
         st.error(f"Database error: {e}")
