@@ -47,7 +47,8 @@ textarea{flex:1;resize:none;min-width:0}
   <div id="files"></div>
   <form id="send">
     <button type="button" id="clip">📎</button>
-    <input id="pdf" type="file" accept="application/pdf" multiple hidden>
+    <input id="pdf" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden>
+    <button type="button" id="mic">🎤</button>
     <textarea id="text" rows="1" placeholder="Message EIRA..."></textarea>
     <button id="go">➤</button>
   </form>
@@ -66,6 +67,13 @@ function bubble(role, text){
   d.className = "m " + role;
   if(role === "user") d.textContent = text;
   else d.innerHTML = DOMPurify.sanitize(marked.parse(text));
+  if(role === "assistant"){
+    const c = document.createElement("button");
+    c.textContent = "📋 Copy";
+    c.style.cssText = "font-size:12px;padding:6px 10px";
+    c.onclick = () => navigator.clipboard.writeText(text).then(() => c.textContent = "✓ Copied");
+    d.append(c);
+  }
   $("msgs").append(d);
   $("msgs").scrollTop = $("msgs").scrollHeight;
   return d;
@@ -79,11 +87,39 @@ function render(){
     const b = document.createElement("button");
     b.textContent = "💬 " + c.title;
     b.onclick = () => { active = c; $("side").classList.remove("open"); render(); };
-    $("list").append(b);
+    const x = document.createElement("button");
+    x.textContent = "🗑";
+    x.onclick = () => removeChat(c);
+    b.style.cssText = "flex:1;text-align:left;min-width:0";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:4px";
+    row.append(b, x);
+    $("list").append(row);
   });
   showFiles();
 }
 function showFiles(){ $("files").textContent = (pdfs[active.id] || []).map(p => "📎 " + p.name).join("  "); }
+
+async function removeChat(c){
+  if(busy || !confirm("Delete this chat?")) return;
+  const {error} = await db.from("chats").delete().eq("chat_id", c.id);
+  if(error) return alert(error.message);
+  chats = chats.filter(x => x !== c);
+  delete pdfs[c.id];
+  if(active === c) newChat(); else render();
+}
+
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+$("mic").hidden = !Speech;
+$("mic").onclick = () => {
+  const rec = new Speech();
+  rec.lang = navigator.language;
+  rec.onresult = e => $("text").value += e.results[0][0].transcript;
+  rec.onend = () => $("mic").textContent = "🎤";
+  rec.onerror = e => alert("Voice not available: " + e.error);
+  $("mic").textContent = "🔴";
+  rec.start();
+};
 
 async function load(){
   const rows = [];
@@ -127,9 +163,9 @@ $("pdf").onchange = async () => {
   const chat = active;
   for(const f of $("pdf").files){
     const total = (pdfs[chat.id] || []).reduce((s,p) => s + p.size, f.size);
-    if(total > 10e6){ alert("PDF limit is 10 MB"); continue; }
+    if(total > 10e6){ alert("File limit is 10 MB"); continue; }
     const url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
-    (pdfs[chat.id] ||= []).push({name: f.name, size: f.size, data: url.split(",")[1]});
+    (pdfs[chat.id] ||= []).push({name: f.name, type: f.type, size: f.size, data: url.split(",")[1]});
   }
   $("pdf").value = "";
   showFiles();
@@ -143,7 +179,7 @@ async function save(chat, role, content){
 $("send").onsubmit = async e => {
   e.preventDefault();
   const chat = active, files = pdfs[chat.id] || [];
-  const text = $("text").value.trim() || (files.length ? "Please explain the attached PDF." : "");
+  const text = $("text").value.trim() || (files.length ? "Please explain the attached file." : "");
   if(!text || busy) return;
   busy = true;
   $("text").value = "";
