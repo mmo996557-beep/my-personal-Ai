@@ -69,7 +69,6 @@ if "access_token" in st.session_state:
             st.session_state["user"] = current_user.user.id
 
     except Exception:
-
         for key in [
             "user",
             "access_token",
@@ -92,7 +91,6 @@ if "user" not in st.session_state:
         "Sign Up"
     ])
 
-    # LOGIN
     with login_tab:
 
         with st.form("login_form"):
@@ -109,7 +107,6 @@ if "user" not in st.session_state:
         if login:
 
             try:
-
                 result = supabase.auth.sign_in_with_password({
                     "email": email,
                     "password": password
@@ -132,7 +129,6 @@ if "user" not in st.session_state:
                     "Login failed. Check your email and password."
                 )
 
-    # SIGNUP
     with signup_tab:
 
         with st.form("signup_form"):
@@ -148,9 +144,7 @@ if "user" not in st.session_state:
                 key="signup_password"
             )
 
-            signup = st.form_submit_button(
-                "Create Account"
-            )
+            signup = st.form_submit_button("Create Account")
 
         if signup:
 
@@ -163,7 +157,6 @@ if "user" not in st.session_state:
             else:
 
                 try:
-
                     result = supabase.auth.sign_up({
                         "email": new_email,
                         "password": new_password
@@ -184,7 +177,6 @@ if "user" not in st.session_state:
                         st.rerun()
 
                     else:
-
                         st.success(
                             "Account created! Check your email, "
                             "confirm your account, then log in."
@@ -206,7 +198,6 @@ user_id = st.session_state["user"]
 if "chats" not in st.session_state:
 
     try:
-
         result = (
             supabase.table("chats")
             .select("*")
@@ -239,7 +230,6 @@ if "chats" not in st.session_state:
         )
 
     except Exception as e:
-
         st.error(f"Database error: {e}")
         st.stop()
 
@@ -294,25 +284,21 @@ with st.sidebar:
 
     if os.path.exists(logo_file):
         st.image(logo_file, width=180)
-
     else:
         st.warning("EIRA logo file not found.")
 
     st.title("✨ EIRA AI")
-
     st.caption("Your Intelligent Companion")
 
     if st.button(
         "＋ New Chat",
         use_container_width=True
     ):
-
         new_chat()
         st.rerun()
 
     # CHAT HISTORY
     st.divider()
-
     st.subheader("Chat History")
 
     for chat_item in st.session_state.chats:
@@ -322,18 +308,13 @@ with st.sidebar:
             key=chat_item["id"],
             use_container_width=True
         ):
-
-            st.session_state.active_chat = (
-                chat_item["id"]
-            )
-
+            st.session_state.active_chat = chat_item["id"]
             st.rerun()
 
     # -----------------------------
     # EIRA PDF ASSISTANT
     # -----------------------------
     st.divider()
-
     st.subheader("📄 EIRA PDF Assistant")
 
     uploaded_pdf = st.file_uploader(
@@ -344,35 +325,26 @@ with st.sidebar:
 
     if uploaded_pdf:
 
-        pdf_hash = hashlib.sha256(
-            uploaded_pdf.getvalue()
-        ).hexdigest()
+        pdf_data = uploaded_pdf.getvalue()
 
-        # Detect a different PDF
+        pdf_hash = hashlib.sha256(pdf_data).hexdigest()
+
+        # Reset when a different PDF is uploaded
         if st.session_state.get("eira_pdf_hash") != pdf_hash:
 
-            st.session_state.pop(
-                "eira_pdf_text", None
-            )
-
-            st.session_state.pop(
-                "eira_pdf_answer", None
-            )
-
-            st.session_state.pop(
-                "eira_pdf_question", None
-            )
+            for key in [
+                "eira_pdf_text",
+                "eira_pdf_answer",
+                "eira_pdf_question",
+                "eira_pdf_needs_password",
+                "eira_pdf_pages",
+                "eira_pdf_password"
+            ]:
+                st.session_state.pop(key, None)
 
             st.session_state["eira_pdf_hash"] = pdf_hash
 
-        # PASSWORD INPUT
-        pdf_password = st.text_input(
-            "PDF Password (only if required)",
-            type="password",
-            key="eira_pdf_password"
-        )
-
-        # READ PDF
+        # OPEN PDF
         if st.button(
             "📖 Open PDF",
             key="eira_read_pdf",
@@ -380,65 +352,17 @@ with st.sidebar:
         ):
 
             try:
+                reader = PdfReader(BytesIO(pdf_data))
 
-                reader = PdfReader(
-                    BytesIO(uploaded_pdf.getvalue())
-                )
-
-                # PASSWORD PROTECTED PDF
                 if reader.is_encrypted:
 
-                    if not pdf_password:
+                    st.session_state["eira_pdf_needs_password"] = True
 
-                        st.warning(
-                            "Enter the PDF password to unlock it."
-                        )
+                    st.warning(
+                        "This PDF is password protected. "
+                        "Enter its password to unlock it."
+                    )
 
-                    else:
-
-                        decrypt_result = reader.decrypt(
-                            pdf_password
-                        )
-
-                        if not decrypt_result:
-
-                            st.error(
-                                "Incorrect PDF password."
-                            )
-
-                        else:
-
-                            pdf_text = "\n".join(
-                                page.extract_text() or ""
-                                for page in reader.pages
-                            )
-
-                            if pdf_text.strip():
-
-                                st.session_state["eira_pdf_text"] = (
-                                    pdf_text
-                                )
-
-                                st.session_state["eira_pdf_pages"] = (
-                                    len(reader.pages)
-                                )
-
-                                st.session_state.pop(
-                                    "eira_pdf_answer", None
-                                )
-
-                                st.success(
-                                    "PDF unlocked and read successfully!"
-                                )
-
-                            else:
-
-                                st.warning(
-                                    "No readable text found. "
-                                    "This PDF may be scanned."
-                                )
-
-                # NORMAL PDF
                 else:
 
                     pdf_text = "\n".join(
@@ -448,9 +372,7 @@ with st.sidebar:
 
                     if pdf_text.strip():
 
-                        st.session_state["eira_pdf_text"] = (
-                            pdf_text
-                        )
+                        st.session_state["eira_pdf_text"] = pdf_text
 
                         st.session_state["eira_pdf_pages"] = (
                             len(reader.pages)
@@ -460,22 +382,81 @@ with st.sidebar:
                             "eira_pdf_answer", None
                         )
 
-                        st.success(
-                            "PDF opened successfully!"
-                        )
+                        st.success("PDF opened successfully!")
 
                     else:
 
                         st.warning(
                             "No readable text found. "
-                            "OCR support is needed for scanned PDFs."
+                            "This PDF may be scanned. OCR support is needed."
                         )
 
             except Exception as e:
+                st.error(f"PDF reading error: {e}")
 
-                st.error(
-                    f"PDF reading error: {e}"
-                )
+        # PASSWORD INPUT ONLY FOR ENCRYPTED PDF
+        if st.session_state.get("eira_pdf_needs_password"):
+
+            pdf_password = st.text_input(
+                "Enter PDF password",
+                type="password",
+                key="eira_pdf_password"
+            )
+
+            if st.button(
+                "🔓 Unlock PDF",
+                key="eira_unlock_pdf",
+                use_container_width=True
+            ):
+
+                if not pdf_password:
+
+                    st.warning("Please enter the PDF password.")
+
+                else:
+
+                    try:
+                        reader = PdfReader(BytesIO(pdf_data))
+
+                        decrypt_result = reader.decrypt(pdf_password)
+
+                        if decrypt_result:
+
+                            pdf_text = "\n".join(
+                                page.extract_text() or ""
+                                for page in reader.pages
+                            )
+
+                            if pdf_text.strip():
+
+                                st.session_state["eira_pdf_text"] = pdf_text
+
+                                st.session_state["eira_pdf_pages"] = (
+                                    len(reader.pages)
+                                )
+
+                                st.session_state.pop(
+                                    "eira_pdf_answer", None
+                                )
+
+                                st.session_state.pop(
+                                    "eira_pdf_needs_password", None
+                                )
+
+                                st.success("PDF unlocked successfully!")
+
+                            else:
+
+                                st.warning(
+                                    "No readable text found. "
+                                    "This PDF may be scanned."
+                                )
+
+                        else:
+                            st.error("Incorrect PDF password.")
+
+                    except Exception as e:
+                        st.error(f"PDF error: {e}")
 
     # -----------------------------
     # ASK EIRA ABOUT PDF
@@ -484,11 +465,7 @@ with st.sidebar:
 
         st.success(
             "✨ PDF Ready! Pages: "
-            + str(
-                st.session_state.get(
-                    "eira_pdf_pages", 0
-                )
-            )
+            + str(st.session_state.get("eira_pdf_pages", 0))
         )
 
         pdf_question = st.text_input(
@@ -505,7 +482,6 @@ with st.sidebar:
             if pdf_question.strip():
 
                 try:
-
                     with st.spinner(
                         "EIRA is analysing your PDF..."
                     ):
@@ -521,8 +497,7 @@ with st.sidebar:
                                 "PDF CONTENT:\n"
                                 + st.session_state["eira_pdf_text"][:100000],
 
-                                "USER QUESTION: "
-                                + pdf_question
+                                "USER QUESTION: " + pdf_question
                             ]
                         )
 
@@ -531,25 +506,17 @@ with st.sidebar:
                         )
 
                 except Exception as e:
-
-                    st.error(
-                        f"AI error: {e}"
-                    )
+                    st.error(f"AI error: {e}")
 
             else:
-
-                st.warning(
-                    "Please enter your question."
-                )
+                st.warning("Please enter your question.")
 
     # DISPLAY PDF ANSWER
     if st.session_state.get("eira_pdf_answer"):
 
         st.markdown("### ✨ EIRA's Answer")
 
-        st.write(
-            st.session_state["eira_pdf_answer"]
-        )
+        st.write(st.session_state["eira_pdf_answer"])
 
     # -----------------------------
     # LOGOUT
@@ -563,7 +530,6 @@ with st.sidebar:
 
         try:
             supabase.auth.sign_out()
-
         except Exception:
             pass
 
@@ -578,9 +544,9 @@ with st.sidebar:
             "eira_pdf_hash",
             "eira_pdf_pages",
             "eira_pdf_question",
-            "eira_pdf_password"
+            "eira_pdf_password",
+            "eira_pdf_needs_password"
         ]:
-
             st.session_state.pop(key, None)
 
         st.rerun()
@@ -591,35 +557,26 @@ with st.sidebar:
 chat = get_active_chat()
 
 st.title("✨ EIRA AI")
-
 st.caption("Your Intelligent Companion")
 
 if not chat["messages"]:
 
-    st.markdown(
-        "### Welcome to EIRA! 👋"
-    )
+    st.markdown("### Welcome to EIRA! 👋")
 
-    st.write(
-        "How can I help you today?"
-    )
+    st.write("How can I help you today?")
 
 # DISPLAY MESSAGES
 for msg in chat["messages"]:
 
     with st.chat_message(msg["role"]):
-
         st.markdown(msg["content"])
 
 # CHAT INPUT
-prompt = st.chat_input(
-    "Message EIRA..."
-)
+prompt = st.chat_input("Message EIRA...")
 
 if prompt:
 
     if chat["title"] == "New Chat":
-
         chat["title"] = prompt[:28]
 
     chat["messages"].append({
@@ -628,7 +585,6 @@ if prompt:
     })
 
     with st.chat_message("user"):
-
         st.markdown(prompt)
 
     try:
@@ -644,9 +600,7 @@ if prompt:
 
         with st.chat_message("assistant"):
 
-            with st.spinner(
-                "EIRA is thinking..."
-            ):
+            with st.spinner("EIRA is thinking..."):
 
                 conversation = []
 
@@ -658,11 +612,8 @@ if prompt:
                             if message["role"] == "user"
                             else "model"
                         ),
-
                         "parts": [
-                            {
-                                "text": message["content"]
-                            }
+                            {"text": message["content"]}
                         ]
                     })
 
@@ -671,9 +622,7 @@ if prompt:
                     contents=conversation
                 )
 
-                answer = (
-                    response.text or "No response received."
-                )
+                answer = response.text or "No response received."
 
                 st.markdown(answer)
 
@@ -692,7 +641,4 @@ if prompt:
         }).execute()
 
     except Exception as e:
-
-        st.error(
-            f"Error: {e}"
-        )
+        st.error(f"Error: {e}")
