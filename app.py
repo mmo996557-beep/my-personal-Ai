@@ -8,6 +8,9 @@ from pypdf import PdfReader
 from google import genai
 from supabase import create_client
 
+# -----------------------------
+# PAGE CONFIG
+# -----------------------------
 st.set_page_config(
     page_title="EIRA AI",
     page_icon="✨",
@@ -15,7 +18,7 @@ st.set_page_config(
 )
 
 # -----------------------------
-# Styling
+# CUSTOM DESIGN
 # -----------------------------
 st.markdown("""
 <style>
@@ -38,7 +41,7 @@ h1, h2, h3, p, label {
 """, unsafe_allow_html=True)
 
 # -----------------------------
-# API Connections
+# API CONNECTIONS
 # -----------------------------
 supabase = create_client(
     st.secrets["SUPABASE_URL"],
@@ -50,9 +53,10 @@ client = genai.Client(
 )
 
 # -----------------------------
-# Restore Existing Session
+# SESSION RESTORE
 # -----------------------------
 if "access_token" in st.session_state:
+
     try:
         supabase.auth.set_session(
             st.session_state["access_token"],
@@ -65,43 +69,58 @@ if "access_token" in st.session_state:
             st.session_state["user"] = current_user.user.id
 
     except Exception:
+
         for key in [
-            "user", "access_token", "refresh_token",
-            "chats", "active_chat"
+            "user",
+            "access_token",
+            "refresh_token",
+            "chats",
+            "active_chat"
         ]:
             st.session_state.pop(key, None)
 
 # -----------------------------
-# Login / Signup
+# LOGIN / SIGNUP
 # -----------------------------
 if "user" not in st.session_state:
 
     st.title("✨ EIRA AI")
     st.caption("Your Intelligent Companion")
 
-    login_tab, signup_tab = st.tabs(["Login", "Sign Up"])
+    login_tab, signup_tab = st.tabs([
+        "Login",
+        "Sign Up"
+    ])
 
+    # LOGIN
     with login_tab:
 
         with st.form("login_form"):
+
             email = st.text_input("Email")
+
             password = st.text_input(
                 "Password",
                 type="password"
             )
+
             login = st.form_submit_button("Login")
 
         if login:
+
             try:
+
                 result = supabase.auth.sign_in_with_password({
                     "email": email,
                     "password": password
                 })
 
                 st.session_state["user"] = result.user.id
+
                 st.session_state["access_token"] = (
                     result.session.access_token
                 )
+
                 st.session_state["refresh_token"] = (
                     result.session.refresh_token
                 )
@@ -113,42 +132,59 @@ if "user" not in st.session_state:
                     "Login failed. Check your email and password."
                 )
 
+    # SIGNUP
     with signup_tab:
 
         with st.form("signup_form"):
+
             new_email = st.text_input(
                 "Email",
                 key="signup_email"
             )
+
             new_password = st.text_input(
                 "Create password",
                 type="password",
                 key="signup_password"
             )
-            signup = st.form_submit_button("Create Account")
+
+            signup = st.form_submit_button(
+                "Create Account"
+            )
 
         if signup:
+
             if len(new_password) < 6:
+
                 st.warning(
                     "Password must be at least 6 characters."
                 )
+
             else:
+
                 try:
+
                     result = supabase.auth.sign_up({
                         "email": new_email,
                         "password": new_password
                     })
 
                     if result.session:
+
                         st.session_state["user"] = result.user.id
+
                         st.session_state["access_token"] = (
                             result.session.access_token
                         )
+
                         st.session_state["refresh_token"] = (
                             result.session.refresh_token
                         )
+
                         st.rerun()
+
                     else:
+
                         st.success(
                             "Account created! Check your email, "
                             "confirm your account, then log in."
@@ -160,16 +196,17 @@ if "user" not in st.session_state:
     st.stop()
 
 # -----------------------------
-# Current User
+# CURRENT USER
 # -----------------------------
 user_id = st.session_state["user"]
 
 # -----------------------------
-# Load User Chat History
+# LOAD CHAT HISTORY
 # -----------------------------
 if "chats" not in st.session_state:
 
     try:
+
         result = (
             supabase.table("chats")
             .select("*")
@@ -181,9 +218,11 @@ if "chats" not in st.session_state:
         saved_chats = {}
 
         for row in result.data:
+
             chat_id = row["chat_id"]
 
             if chat_id not in saved_chats:
+
                 saved_chats[chat_id] = {
                     "id": chat_id,
                     "title": row["title"] or "New Chat",
@@ -195,13 +234,17 @@ if "chats" not in st.session_state:
                 "content": row["content"]
             })
 
-        st.session_state.chats = list(saved_chats.values())
+        st.session_state.chats = list(
+            saved_chats.values()
+        )
 
     except Exception as e:
+
         st.error(f"Database error: {e}")
         st.stop()
 
     if not st.session_state.chats:
+
         first_id = str(uuid.uuid4())
 
         st.session_state.chats = [{
@@ -215,7 +258,7 @@ if "chats" not in st.session_state:
     )
 
 # -----------------------------
-# New Chat
+# NEW CHAT
 # -----------------------------
 def new_chat():
 
@@ -230,51 +273,67 @@ def new_chat():
     st.session_state.active_chat = chat_id
 
 # -----------------------------
-# Active Chat
+# ACTIVE CHAT
 # -----------------------------
 def get_active_chat():
 
     return next(
-        chat for chat in st.session_state.chats
+        chat
+        for chat in st.session_state.chats
         if chat["id"] == st.session_state.active_chat
     )
 
 # -----------------------------
-# Sidebar
+# SIDEBAR
 # -----------------------------
 with st.sidebar:
 
-    logo_file = "803EBB8F-F639-4B7A-AF3A-53399214AB34.png"
+    logo_file = (
+        "803EBB8F-F639-4B7A-AF3A-53399214AB34.png"
+    )
 
     if os.path.exists(logo_file):
         st.image(logo_file, width=180)
+
     else:
         st.warning("EIRA logo file not found.")
 
     st.title("✨ EIRA AI")
+
     st.caption("Your Intelligent Companion")
 
-    if st.button("＋ New Chat", use_container_width=True):
+    if st.button(
+        "＋ New Chat",
+        use_container_width=True
+    ):
+
         new_chat()
         st.rerun()
 
+    # CHAT HISTORY
     st.divider()
+
     st.subheader("Chat History")
 
     for chat_item in st.session_state.chats:
+
         if st.button(
             "💬 " + chat_item["title"][:28],
             key=chat_item["id"],
             use_container_width=True
         ):
-            st.session_state.active_chat = chat_item["id"]
+
+            st.session_state.active_chat = (
+                chat_item["id"]
+            )
+
             st.rerun()
 
     # -----------------------------
-    # EIRA PDF Assistant
-    # No password field
+    # EIRA PDF ASSISTANT
     # -----------------------------
     st.divider()
+
     st.subheader("📄 EIRA PDF Assistant")
 
     uploaded_pdf = st.file_uploader(
@@ -289,66 +348,151 @@ with st.sidebar:
             uploaded_pdf.getvalue()
         ).hexdigest()
 
+        # Detect a different PDF
         if st.session_state.get("eira_pdf_hash") != pdf_hash:
-            st.session_state.pop("eira_pdf_text", None)
-            st.session_state.pop("eira_pdf_answer", None)
+
+            st.session_state.pop(
+                "eira_pdf_text", None
+            )
+
+            st.session_state.pop(
+                "eira_pdf_answer", None
+            )
+
+            st.session_state.pop(
+                "eira_pdf_question", None
+            )
+
             st.session_state["eira_pdf_hash"] = pdf_hash
 
+        # PASSWORD INPUT
+        pdf_password = st.text_input(
+            "PDF Password (only if required)",
+            type="password",
+            key="eira_pdf_password"
+        )
+
+        # READ PDF
         if st.button(
-            "📖 Read PDF",
+            "📖 Open PDF",
             key="eira_read_pdf",
             use_container_width=True
         ):
 
             try:
+
                 reader = PdfReader(
                     BytesIO(uploaded_pdf.getvalue())
                 )
 
+                # PASSWORD PROTECTED PDF
                 if reader.is_encrypted:
-                    st.error(
-                        "This PDF is password protected. "
-                        "Please upload an unlocked PDF."
-                    )
 
+                    if not pdf_password:
+
+                        st.warning(
+                            "Enter the PDF password to unlock it."
+                        )
+
+                    else:
+
+                        decrypt_result = reader.decrypt(
+                            pdf_password
+                        )
+
+                        if not decrypt_result:
+
+                            st.error(
+                                "Incorrect PDF password."
+                            )
+
+                        else:
+
+                            pdf_text = "\n".join(
+                                page.extract_text() or ""
+                                for page in reader.pages
+                            )
+
+                            if pdf_text.strip():
+
+                                st.session_state["eira_pdf_text"] = (
+                                    pdf_text
+                                )
+
+                                st.session_state["eira_pdf_pages"] = (
+                                    len(reader.pages)
+                                )
+
+                                st.session_state.pop(
+                                    "eira_pdf_answer", None
+                                )
+
+                                st.success(
+                                    "PDF unlocked and read successfully!"
+                                )
+
+                            else:
+
+                                st.warning(
+                                    "No readable text found. "
+                                    "This PDF may be scanned."
+                                )
+
+                # NORMAL PDF
                 else:
+
                     pdf_text = "\n".join(
                         page.extract_text() or ""
                         for page in reader.pages
                     )
 
                     if pdf_text.strip():
-                        st.session_state["eira_pdf_text"] = pdf_text
-                        st.session_state["eira_pdf_pages"] = len(reader.pages)
-                        st.session_state.pop("eira_pdf_answer", None)
+
+                        st.session_state["eira_pdf_text"] = (
+                            pdf_text
+                        )
+
+                        st.session_state["eira_pdf_pages"] = (
+                            len(reader.pages)
+                        )
+
+                        st.session_state.pop(
+                            "eira_pdf_answer", None
+                        )
 
                         st.success(
-                            f"PDF opened successfully! "
-                            f"Pages: {len(reader.pages)}"
+                            "PDF opened successfully!"
                         )
 
                     else:
+
                         st.warning(
                             "No readable text found. "
-                            "This may be a scanned PDF. "
-                            "OCR support is needed."
+                            "OCR support is needed for scanned PDFs."
                         )
 
             except Exception as e:
-                st.error(f"PDF reading error: {e}")
+
+                st.error(
+                    f"PDF reading error: {e}"
+                )
 
     # -----------------------------
-    # Ask Questions About PDF
+    # ASK EIRA ABOUT PDF
     # -----------------------------
     if st.session_state.get("eira_pdf_text"):
 
         st.success(
-            f"PDF ready! Pages: "
-            f"{st.session_state.get('eira_pdf_pages', 0)}"
+            "✨ PDF Ready! Pages: "
+            + str(
+                st.session_state.get(
+                    "eira_pdf_pages", 0
+                )
+            )
         )
 
         pdf_question = st.text_input(
-            "Ask EIRA about your PDF",
+            "Ask anything about your PDF",
             key="eira_pdf_question"
         )
 
@@ -361,17 +505,24 @@ with st.sidebar:
             if pdf_question.strip():
 
                 try:
-                    with st.spinner("EIRA is analysing your PDF..."):
+
+                    with st.spinner(
+                        "EIRA is analysing your PDF..."
+                    ):
 
                         response = client.models.generate_content(
                             model="gemini-3.5-flash-lite",
                             contents=[
-                                "You are EIRA AI. Answer using "
-                                "the following PDF content. "
-                                "If the answer is missing, say so clearly. "
+                                "You are EIRA AI, an intelligent PDF assistant. "
+                                "Answer using the supplied PDF content. "
+                                "Give clear and accurate answers. "
+                                "If the information is missing, say so clearly. "
                                 "Explain in simple language.\n\n"
+                                "PDF CONTENT:\n"
                                 + st.session_state["eira_pdf_text"][:100000],
-                                "Question: " + pdf_question
+
+                                "USER QUESTION: "
+                                + pdf_question
                             ]
                         )
 
@@ -380,57 +531,95 @@ with st.sidebar:
                         )
 
                 except Exception as e:
-                    st.error(f"AI error: {e}")
+
+                    st.error(
+                        f"AI error: {e}"
+                    )
 
             else:
-                st.warning("Please enter a question.")
 
+                st.warning(
+                    "Please enter your question."
+                )
+
+    # DISPLAY PDF ANSWER
     if st.session_state.get("eira_pdf_answer"):
-        st.markdown("### ✨ EIRA's Answer")
-        st.write(st.session_state["eira_pdf_answer"])
 
+        st.markdown("### ✨ EIRA's Answer")
+
+        st.write(
+            st.session_state["eira_pdf_answer"]
+        )
+
+    # -----------------------------
+    # LOGOUT
+    # -----------------------------
     st.divider()
 
-    # -----------------------------
-    # Logout
-    # -----------------------------
-    if st.button("Log out", use_container_width=True):
+    if st.button(
+        "Log out",
+        use_container_width=True
+    ):
 
         try:
             supabase.auth.sign_out()
+
         except Exception:
             pass
 
         for key in [
-            "user", "access_token", "refresh_token",
-            "chats", "active_chat", "eira_pdf_answer",
-            "eira_pdf_text", "eira_pdf_hash", "eira_pdf_pages"
+            "user",
+            "access_token",
+            "refresh_token",
+            "chats",
+            "active_chat",
+            "eira_pdf_answer",
+            "eira_pdf_text",
+            "eira_pdf_hash",
+            "eira_pdf_pages",
+            "eira_pdf_question",
+            "eira_pdf_password"
         ]:
+
             st.session_state.pop(key, None)
 
         st.rerun()
 
 # -----------------------------
-# Main Chat
+# MAIN CHAT
 # -----------------------------
 chat = get_active_chat()
 
 st.title("✨ EIRA AI")
+
 st.caption("Your Intelligent Companion")
 
 if not chat["messages"]:
-    st.markdown("### Welcome to EIRA! 👋")
-    st.write("How can I help you today?")
 
+    st.markdown(
+        "### Welcome to EIRA! 👋"
+    )
+
+    st.write(
+        "How can I help you today?"
+    )
+
+# DISPLAY MESSAGES
 for msg in chat["messages"]:
+
     with st.chat_message(msg["role"]):
+
         st.markdown(msg["content"])
 
-prompt = st.chat_input("Message EIRA...")
+# CHAT INPUT
+prompt = st.chat_input(
+    "Message EIRA..."
+)
 
 if prompt:
 
     if chat["title"] == "New Chat":
+
         chat["title"] = prompt[:28]
 
     chat["messages"].append({
@@ -439,9 +628,12 @@ if prompt:
     })
 
     with st.chat_message("user"):
+
         st.markdown(prompt)
 
     try:
+
+        # SAVE USER MESSAGE
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -452,7 +644,9 @@ if prompt:
 
         with st.chat_message("assistant"):
 
-            with st.spinner("EIRA is thinking..."):
+            with st.spinner(
+                "EIRA is thinking..."
+            ):
 
                 conversation = []
 
@@ -464,8 +658,11 @@ if prompt:
                             if message["role"] == "user"
                             else "model"
                         ),
+
                         "parts": [
-                            {"text": message["content"]}
+                            {
+                                "text": message["content"]
+                            }
                         ]
                     })
 
@@ -485,6 +682,7 @@ if prompt:
             "content": answer
         })
 
+        # SAVE AI RESPONSE
         supabase.table("chats").insert({
             "chat_id": chat["id"],
             "user_id": user_id,
@@ -494,4 +692,7 @@ if prompt:
         }).execute()
 
     except Exception as e:
-        st.error(f"Error: {e}")
+
+        st.error(
+            f"Error: {e}"
+        )
