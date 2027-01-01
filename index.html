@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101114">
+<title>EIRA AI</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.7/dist/purify.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101114;color:#eee;font:16px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,textarea{font:inherit;color:inherit;border:0;border-radius:12px;padding:12px;background:#202127}
+button{cursor:pointer}
+[hidden]{display:none!important}
+#auth{margin:auto;display:flex;flex-direction:column;gap:12px;width:min(340px,90%)}
+#app{display:flex;flex-direction:column;flex:1;min-height:0}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px}
+#side{position:fixed;inset:0 auto 0 0;width:270px;background:#17181d;padding:calc(12px + env(safe-area-inset-top)) 12px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;transform:translateX(-100%);transition:.2s}
+#side.open{transform:none}
+#list{flex:1;display:flex;flex-direction:column;gap:6px}
+#msgs{flex:1;overflow-y:auto;padding:12px}
+.m{max-width:760px;margin:0 auto 12px;overflow-wrap:anywhere}
+.user{background:#202127;border-radius:14px;padding:10px 14px;white-space:pre-wrap}
+pre{overflow-x:auto;background:#000;padding:10px;border-radius:8px}
+#files{padding:0 14px;font-size:13px;color:#aaa}
+form#send{display:flex;gap:8px;padding:10px;align-items:flex-end}
+textarea{flex:1;resize:none;min-width:0}
+</style>
+</head>
+<body>
+<form id="auth" hidden>
+  <h1>✨ EIRA AI</h1>
+  <input id="email" type="email" placeholder="Email" required>
+  <input id="pass" type="password" placeholder="Password" minlength="6" required>
+  <button value="in">Login</button>
+  <button value="up">Create account</button>
+  <p id="note"></p>
+</form>
+<div id="app" hidden>
+  <header><button id="menu">☰</button><b>✨ EIRA AI</b><button id="new">＋</button></header>
+  <aside id="side"><button id="close">✕ Close</button><div id="list"></div><button id="out">Log out</button></aside>
+  <div id="msgs"></div>
+  <div id="files"></div>
+  <form id="send">
+    <button type="button" id="clip">📎</button>
+    <input id="pdf" type="file" accept="application/pdf" multiple hidden>
+    <textarea id="text" rows="1" placeholder="Message EIRA..."></textarea>
+    <button id="go">➤</button>
+  </form>
+</div>
+<script>
+const db = supabase.createClient("https://ncnltaqlyeasavxzebnw.supabase.co","sb_publishable_ESDC4_zVZxtKAvUXwIHSxw_iTKv2xbi");
+const $ = id => document.getElementById(id);
+let chats = [], active, user, busy = false;
+const pdfs = {};
+
+const blank = () => ({id: crypto.randomUUID(), title: "New Chat", messages: []});
+function newChat(){ active = chats.find(c => !c.messages.length); if(!active){ active = blank(); chats.unshift(active); } render(); }
+
+function bubble(role, text){
+  const d = document.createElement("div");
+  d.className = "m " + role;
+  if(role === "user") d.textContent = text;
+  else d.innerHTML = DOMPurify.sanitize(marked.parse(text));
+  $("msgs").append(d);
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+  return d;
+}
+function render(){
+  $("msgs").innerHTML = "";
+  if(!active.messages.length) bubble("assistant", "### Welcome to EIRA! 👋\nHow can I help you today?");
+  active.messages.forEach(m => bubble(m.role, m.content));
+  $("list").innerHTML = "";
+  chats.forEach(c => {
+    const b = document.createElement("button");
+    b.textContent = "💬 " + c.title;
+    b.onclick = () => { active = c; $("side").classList.remove("open"); render(); };
+    $("list").append(b);
+  });
+  showFiles();
+}
+function showFiles(){ $("files").textContent = (pdfs[active.id] || []).map(p => "📎 " + p.name).join("  "); }
+
+async function load(){
+  const rows = [];
+  for(let from = 0; ; from += 1000){
+    const {data, error} = await db.from("chats").select("*").order("id").range(from, from + 999);
+    if(error) return alert(error.message);
+    rows.push(...data);
+    if(data.length < 1000) break;
+  }
+  const map = new Map();
+  rows.forEach(r => {
+    if(!map.has(r.chat_id)) map.set(r.chat_id, {id: r.chat_id, title: r.title || "New Chat", messages: []});
+    map.get(r.chat_id).messages.push({role: r.role, content: r.content});
+  });
+  chats = [...map.values()].reverse();
+  newChat();
+}
+
+db.auth.onAuthStateChange((_, session) => {
+  const id = session?.user.id;
+  $("auth").hidden = !!id;
+  $("app").hidden = !id;
+  if(id && id !== user){ user = id; setTimeout(load); }
+  if(!id && user) location.reload();
+});
+
+$("auth").onsubmit = async e => {
+  e.preventDefault();
+  const cred = {email: $("email").value, password: $("pass").value};
+  const up = e.submitter.value === "up";
+  const {data, error} = up ? await db.auth.signUp(cred) : await db.auth.signInWithPassword(cred);
+  $("note").textContent = error ? error.message : (up && !data.session ? "Check your email to confirm, then log in." : "");
+};
+
+$("menu").onclick = () => $("side").classList.add("open");
+$("close").onclick = () => $("side").classList.remove("open");
+$("new").onclick = newChat;
+$("out").onclick = () => db.auth.signOut();
+$("clip").onclick = () => $("pdf").click();
+$("pdf").onchange = async () => {
+  const chat = active;
+  for(const f of $("pdf").files){
+    const total = (pdfs[chat.id] || []).reduce((s,p) => s + p.size, f.size);
+    if(total > 10e6){ alert("PDF limit is 10 MB"); continue; }
+    const url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+    (pdfs[chat.id] ||= []).push({name: f.name, size: f.size, data: url.split(",")[1]});
+  }
+  $("pdf").value = "";
+  showFiles();
+};
+
+async function save(chat, role, content){
+  chat.messages.push({role, content});
+  const {error} = await db.from("chats").insert({chat_id: chat.id, user_id: user, title: chat.title, role, content});
+  if(error) alert("Save failed: " + error.message);
+}
+$("send").onsubmit = async e => {
+  e.preventDefault();
+  const chat = active, files = pdfs[chat.id] || [];
+  const text = $("text").value.trim() || (files.length ? "Please explain the attached PDF." : "");
+  if(!text || busy) return;
+  busy = true;
+  $("text").value = "";
+  if(!chat.messages.length) chat.title = text.slice(0, 28);
+  const saving = save(chat, "user", text);
+  render();
+  const wait = bubble("assistant", "_EIRA is thinking..._");
+  await saving;
+  const {data, error} = await db.functions.invoke("eira-chat", {body: {messages: chat.messages.slice(-20), pdfs: files}});
+  if(error){
+    let msg = error.message;
+    try { msg = (await error.context.json()).error || msg; } catch {}
+    wait.textContent = "Error: " + msg;
+  } else {
+    await save(chat, "assistant", data.answer);
+    if(active === chat) render();
+  }
+  busy = false;
+};
+</script>
+</body>
+</html>
