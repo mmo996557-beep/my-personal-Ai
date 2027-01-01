@@ -2,6 +2,7 @@
 import streamlit as st
 import os
 import uuid
+import hashlib
 from io import BytesIO
 from pypdf import PdfReader
 from google import genai
@@ -271,6 +272,7 @@ with st.sidebar:
 
     # -----------------------------
     # EIRA PDF Assistant
+    # No password field
     # -----------------------------
     st.divider()
     st.subheader("📄 EIRA PDF Assistant")
@@ -283,21 +285,17 @@ with st.sidebar:
 
     if uploaded_pdf:
 
-        pdf_name = uploaded_pdf.name
+        pdf_hash = hashlib.sha256(
+            uploaded_pdf.getvalue()
+        ).hexdigest()
 
-        if st.session_state.get("eira_pdf_name") != pdf_name:
+        if st.session_state.get("eira_pdf_hash") != pdf_hash:
             st.session_state.pop("eira_pdf_text", None)
             st.session_state.pop("eira_pdf_answer", None)
-            st.session_state["eira_pdf_name"] = pdf_name
-
-        pdf_password = st.text_input(
-            "PDF Password (if required)",
-            type="password",
-            key="eira_pdf_password"
-        )
+            st.session_state["eira_pdf_hash"] = pdf_hash
 
         if st.button(
-            "🔓 Read PDF",
+            "📖 Read PDF",
             key="eira_read_pdf",
             use_container_width=True
         ):
@@ -308,34 +306,10 @@ with st.sidebar:
                 )
 
                 if reader.is_encrypted:
-
-                    if not pdf_password:
-                        st.warning("Enter the PDF password.")
-
-                    else:
-                        decrypt_result = reader.decrypt(
-                            pdf_password
-                        )
-
-                        if not decrypt_result:
-                            st.error("Incorrect PDF password.")
-
-                        else:
-                            pdf_text = "\n".join(
-                                page.extract_text() or ""
-                                for page in reader.pages
-                            )
-
-                            if pdf_text.strip():
-                                st.session_state["eira_pdf_text"] = pdf_text
-                                st.session_state["eira_pdf_pages"] = len(reader.pages)
-                                st.session_state.pop("eira_pdf_answer", None)
-                                st.success("PDF unlocked and read successfully!")
-                            else:
-                                st.warning(
-                                    "No readable text found. "
-                                    "This may be a scanned PDF."
-                                )
+                    st.error(
+                        "This PDF is password protected. "
+                        "Please upload an unlocked PDF."
+                    )
 
                 else:
                     pdf_text = "\n".join(
@@ -347,21 +321,30 @@ with st.sidebar:
                         st.session_state["eira_pdf_text"] = pdf_text
                         st.session_state["eira_pdf_pages"] = len(reader.pages)
                         st.session_state.pop("eira_pdf_answer", None)
-                        st.success("PDF read successfully!")
+
+                        st.success(
+                            f"PDF opened successfully! "
+                            f"Pages: {len(reader.pages)}"
+                        )
+
                     else:
                         st.warning(
                             "No readable text found. "
-                            "OCR support is needed for scanned PDFs."
+                            "This may be a scanned PDF. "
+                            "OCR support is needed."
                         )
 
             except Exception as e:
                 st.error(f"PDF reading error: {e}")
 
-    # PDF Question and Answer
+    # -----------------------------
+    # Ask Questions About PDF
+    # -----------------------------
     if st.session_state.get("eira_pdf_text"):
 
         st.success(
-            f"PDF ready! Pages: {st.session_state.get('eira_pdf_pages', 0)}"
+            f"PDF ready! Pages: "
+            f"{st.session_state.get('eira_pdf_pages', 0)}"
         )
 
         pdf_question = st.text_input(
@@ -421,8 +404,7 @@ with st.sidebar:
         for key in [
             "user", "access_token", "refresh_token",
             "chats", "active_chat", "eira_pdf_answer",
-            "eira_pdf_text", "eira_pdf_name",
-            "eira_pdf_pages"
+            "eira_pdf_text", "eira_pdf_hash", "eira_pdf_pages"
         ]:
             st.session_state.pop(key, None)
 
