@@ -87,6 +87,7 @@ function bubble(role, text){
 let ac, src, voiceTurn = false;
 async function speak(text, btn){
   if(src){ src.stop(); return; }
+  if(navigator.audioSession) navigator.audioSession.type = "playback";
   ac ||= new (window.AudioContext || window.webkitAudioContext)();
   ac.resume();
   btn.textContent = "⏳";
@@ -142,15 +143,17 @@ $("mic").hidden = !Speech;
 $("mic").onclick = () => {
   const rec = new Speech();
   rec.lang = "ml-IN";
+  if(navigator.audioSession) navigator.audioSession.type = "playback";
   ac ||= new (window.AudioContext || window.webkitAudioContext)();
   ac.resume();
   rec.onresult = e => {
     $("text").value += e.results[0][0].transcript;
     if(!busy){ voiceTurn = true; $("send").requestSubmit(); }
   };
-  rec.onend = () => $("mic").textContent = "🎤";
+  rec.onend = () => { $("mic").textContent = "🎤"; if(navigator.audioSession) navigator.audioSession.type = "playback"; };
   rec.onerror = e => alert("Voice not available: " + e.error);
   $("mic").textContent = "🔴";
+  if(navigator.audioSession) navigator.audioSession.type = "play-and-record";
   rec.start();
 };
 
