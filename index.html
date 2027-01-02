@@ -84,7 +84,7 @@ function bubble(role, text){
   $("msgs").scrollTop = $("msgs").scrollHeight;
   return d;
 }
-let ac, src;
+let ac, src, voiceTurn = false;
 async function speak(text, btn){
   if(src){ src.stop(); return; }
   ac ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -141,8 +141,13 @@ const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 $("mic").hidden = !Speech;
 $("mic").onclick = () => {
   const rec = new Speech();
-  rec.lang = navigator.language;
-  rec.onresult = e => $("text").value += e.results[0][0].transcript;
+  rec.lang = "ml-IN";
+  ac ||= new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  rec.onresult = e => {
+    $("text").value += e.results[0][0].transcript;
+    if(!busy){ voiceTurn = true; $("send").requestSubmit(); }
+  };
   rec.onend = () => $("mic").textContent = "🎤";
   rec.onerror = e => alert("Voice not available: " + e.error);
   $("mic").textContent = "🔴";
@@ -252,9 +257,13 @@ $("send").onsubmit = async e => {
     } catch(err) { alert("Reply interrupted: " + err.message); }
     if(answer){
       await save(chat, "assistant", answer);
-      if(active === chat) render();
+      if(active === chat){
+        render();
+        if(voiceTurn) [...$("msgs").querySelectorAll("button")].pop()?.click();
+      }
     } else wait.textContent = "No response received.";
   }
+  voiceTurn = false;
   busy = false;
 };
 </script>
